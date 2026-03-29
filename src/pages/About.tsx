@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import { ShieldCheck, Mail, Phone, MapPin, ArrowRight } from 'lucide-react';
 import { ReferColleague } from '../components/FeatureSections';
-import founderPhoto from '../Founder Photo.jpeg';
+import founderPhoto from '../Founder-Photo.jpeg';
 
 export default function About() {
   return (
