@@ -1,0 +1,140 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: courses
+    // Document ID: {courseId}
+    // Fields:
+    //   - id: string (required)
+    //   - title: string (required)
+    //   - description: string
+    //   - instructor: string (required)
+    //   - price: number (required)
+    //   - duration: string
+    //   - thumbnail: string
+    //   - category: string
+    //   - accessCode: string
+    //
+    // Collection: users
+    // Document ID: {userId} (matches auth.uid)
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - displayName: string
+    //   - enrolledCourses: list (IDs of courses)
+    //   - purchasedCourses: list (objects with courseId, title, orderId, purchaseDate, amountPaid, accessCode)
+    //
+    // Collection: notifications
+    // Document ID: {notificationId}
+    // Fields:
+    //   - id: string (required)
+    //   - userId: string (required)
+    //   - subject: string (required)
+    //   - body: string (required)
+    //   - type: string (required, enum: receipt, onboarding)
+    //   - timestamp: string (required)
+    //   - read: boolean
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "ruff4life@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validString(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].size() >= minLen &&
+             request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidList(field, maxSize) {
+      return request.resource.data[field] is list &&
+             request.resource.data[field].size() <= maxSize;
+    }
+
+    function isValidCourse(data) {
+      return hasRequiredFields(['id', 'title', 'instructor', 'price']) &&
+             hasOnlyAllowedFields(['id', 'title', 'description', 'instructor', 'price', 'duration', 'thumbnail', 'category', 'accessCode']) &&
+             validString('id', 1, 50) &&
+             validString('title', 1, 200) &&
+             validString('instructor', 1, 100) &&
+             request.resource.data.price is number &&
+             request.resource.data.price >= 0 &&
+             (!('description' in data) || validString('description', 0, 2000)) &&
+             (!('duration' in data) || validString('duration', 0, 50)) &&
+             (!('thumbnail' in data) || validString('thumbnail', 0, 500)) &&
+             (!('category' in data) || validString('category', 0, 50)) &&
+             (!('accessCode' in data) || validString('accessCode', 0, 50));
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'email']) &&
+             hasOnlyAllowedFields(['uid', 'email', 'displayName', 'enrolledCourses', 'purchasedCourses', 'role']) &&
+             validString('uid', 1, 128) &&
+             validString('email', 1, 255) &&
+             (!('displayName' in data) || validString('displayName', 0, 100)) &&
+             (!('enrolledCourses' in data) || isValidList('enrolledCourses', 100)) &&
+             (!('purchasedCourses' in data) || isValidList('purchasedCourses', 100)) &&
+             (!('role' in data) || (data.role == 'admin' && isAdmin()) || data.role == 'user');
+    }
+
+    function isValidNotification(data) {
+      return hasRequiredFields(['id', 'userId', 'subject', 'body', 'type', 'timestamp']) &&
+             hasOnlyAllowedFields(['id', 'userId', 'subject', 'body', 'type', 'timestamp', 'read']) &&
+             validString('id', 1, 100) &&
+             validString('userId', 1, 128) &&
+             validString('subject', 1, 200) &&
+             validString('body', 1, 5000) &&
+             data.type in ['receipt', 'onboarding'] &&
+             validString('timestamp', 1, 50) &&
+             (!('read' in data) || data.read is bool);
+    }
+
+    // Courses: Publicly readable, only admin can write
+    match /courses/{courseId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidCourse(request.resource.data);
+    }
+
+    // Users: Only owner can read/write their own profile
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) &&
+                      request.resource.data.uid == resource.data.uid;
+      allow delete: if isAdmin();
+    }
+
+    // Notifications: Only owner can read their own notifications
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if isAuthenticated() && isValidNotification(request.resource.data) && 
+                      request.resource.data.userId == request.auth.uid;
+      allow update: if isOwner(resource.data.userId) && 
+                      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isOwner(resource.data.userId);
+    }
+  }
+}

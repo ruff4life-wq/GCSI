@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "Course": {
+      "title": "Course",
+      "description": "A training module available for purchase.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "instructor": { "type": "string" },
+        "price": { "type": "number" },
+        "duration": { "type": "string" },
+        "thumbnail": { "type": "string" },
+        "category": { "type": "string" },
+        "accessCode": { "type": "string" }
+      },
+      "required": ["id", "title", "instructor", "price"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user data including enrolled courses.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "enrolledCourses": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "purchasedCourses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "courseId": { "type": "string" },
+              "title": { "type": "string" },
+              "orderId": { "type": "string" },
+              "purchaseDate": { "type": "string" },
+              "amountPaid": { "type": "number" },
+              "accessCode": { "type": "string" }
+            }
+          }
+        }
+      },
+      "required": ["uid", "email"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Simulated automated emails sent to users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string", "enum": ["receipt", "onboarding"] },
+        "timestamp": { "type": "string" },
+        "read": { "type": "boolean" }
+      },
+      "required": ["id", "userId", "subject", "body", "type", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/courses/{courseId}": {
+      "schema": "Course",
+      "description": "Public catalog of courses."
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private user profiles."
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Simulated automated emails."
+    }
+  }
+}
